@@ -6,6 +6,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -15,6 +16,7 @@ public class ReminderController {
 
     private final ReminderService reminderService;
 
+    @PreAuthorize("@access.isClient(#clientId)")
     @GetMapping("/client/{clientId}")
     public ResponseEntity<Page<Remainder>> getRemindersForClient(
             @PathVariable Long clientId,
@@ -24,6 +26,7 @@ public class ReminderController {
         return ResponseEntity.ok(result);
     }
 
+    @PreAuthorize("hasRole('ADMIN')")
     @GetMapping("/admin")
     public ResponseEntity<Page<Remainder>> getRemindersForAdmin(
             @RequestParam(name = "onlyNew", defaultValue = "false") boolean onlyNew,
@@ -35,12 +38,14 @@ public class ReminderController {
         return ResponseEntity.ok(result);
     }
 
+    @PreAuthorize("hasRole('ADMIN')")
     @PostMapping("/mark-read/admin/{id}")
     public ResponseEntity<Void> markAsReadByAdmin(@PathVariable Long id) {
         reminderService.updateReminderStatusByAdmin(id);
         return ResponseEntity.ok().build();
     }
 
+    @PreAuthorize("hasRole('CLIENT') and @access.canAccessReminder(#id)")
     @PostMapping("/mark-read/client/{id}")
     public ResponseEntity<Void> markAsReadByClient(@PathVariable Long id) {
         reminderService.updateReminderStatusByClient(id);

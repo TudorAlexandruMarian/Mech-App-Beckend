@@ -20,4 +20,6 @@ public interface DocumentRepository extends JpaRepository<Document, Long> {
 
     List<Document> findByServiceEntryIdAndDocumentType(Long serviceEntryId, DocumentType documentType);
 
+    void deleteByServiceEntryIdIn(List<Long> serviceEntryIds);
+
 }

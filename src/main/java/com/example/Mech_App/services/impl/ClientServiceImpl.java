@@ -33,12 +33,14 @@ public class ClientServiceImpl implements ClientService {
     private final ClientRepository clientRepository;
     private final UserRepository userRepository;
     private final CarService carService;
+    private final CascadeDeleteService cascadeDeleteService;
 
     @Override
+    @Transactional
     public void createClient(Client client) {
         client.setId(null);
         client.setPassword(generatePassword());
-        String phone = client.getPhoneNumber() != null ? client.getPhoneNumber().trim() : null;
+        String phone = normalizePhone(client.getPhoneNumber());
         if (phone != null && !phone.isBlank()) {
             clientRepository.findByPhoneNumber(phone)
                     .ifPresent(existing -> {
@@ -68,8 +70,8 @@ public class ClientServiceImpl implements ClientService {
     @Transactional
     public void editClient(Long id, Client newClientData) {
         Client existingClient = clientRepository.findByIdRequired(id);
-        String newPhone = newClientData.getPhoneNumber() != null ? newClientData.getPhoneNumber().trim() : null;
-        String currentPhone = existingClient.getPhoneNumber() != null ? existingClient.getPhoneNumber().trim() : null;
+        String newPhone = normalizePhone(newClientData.getPhoneNumber());
+        String currentPhone = normalizePhone(existingClient.getPhoneNumber());
         boolean phoneChanged = newPhone != null && !newPhone.isBlank() && !newPhone.equals(currentPhone);
         if (phoneChanged) {
             clientRepository.findByPhoneNumber(newPhone)
@@ -105,17 +107,9 @@ public class ClientServiceImpl implements ClientService {
     @Override
     @Transactional
     public void deleteClient(Long id) {
-        Client client = clientRepository.findByIdRequired(id);
-
-        // Delete all cars (and their related data) owned by this client
-        carService.getAllCarsByCustomer(client.getId())
-                .forEach(car -> carService.deleteCar(car.getId()));
-
-        // Delete linked app_user
-        userRepository.findByClientId(id).ifPresent(userRepository::delete);
-
-        // Finally delete the client itself
-        clientRepository.deleteById(id);
+        clientRepository.findByIdRequired(id);
+        // cars (+ service entries, maintenance entries, documents, reminders), user, client
+        cascadeDeleteService.deleteClient(id);
     }
 
     @Override
@@ -163,5 +157,11 @@ public class ClientServiceImpl implements ClientService {
         if (phone == null || phone.isBlank()) return null;
         if (identifier == null || identifier.isBlank()) return phone;
         return phone + "-" + identifier;
+    }
+
+    /** "0722 123 456" -> "0722123456" (the client logs in by typing it, so store one canonical form). Blank -> null. */
+    static String normalizePhone(String phone) {
+        if (phone == null || phone.isBlank()) return null;
+        return phone.replaceAll("\\s+", "");
     }
 }

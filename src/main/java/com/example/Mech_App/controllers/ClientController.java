@@ -7,9 +7,12 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
+@PreAuthorize("hasRole('ADMIN')")
 @RequestMapping("/client")
 @RequiredArgsConstructor
 public class ClientController {
@@ -22,13 +25,13 @@ public class ClientController {
     }
 
     @PostMapping("/create")
-    public ResponseEntity<String> createClient(@RequestBody Client client) {
+    public ResponseEntity<String> createClient(@Valid @RequestBody Client client) {
         serviceFactory.getClientService().createClient(client);
         return ResponseEntity.ok("Client created successfully!");
     }
 
     @PutMapping("/edit/{id}")
-    public ResponseEntity<String> editClient(@PathVariable Long id, @RequestBody Client client) {
+    public ResponseEntity<String> editClient(@PathVariable Long id, @Valid @RequestBody Client client) {
         serviceFactory.getClientService().editClient(id, client);
         return ResponseEntity.ok("Client updated successfully!");
     }

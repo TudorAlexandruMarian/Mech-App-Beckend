@@ -34,6 +34,12 @@ public interface CarMaintenanceEntryRepository extends JpaRepository<CarMaintena
 
     void deleteByCarId(Long carId);
 
+    List<CarMaintenanceEntry> findByCarId(Long carId);
+
+    List<CarMaintenanceEntry> findByServiceEntryIdIn(List<Long> serviceEntryIds);
+
+    List<CarMaintenanceEntry> findByDefaultMaintenanceItemId(Long defaultMaintenanceItemId);
+
     void deleteByServiceEntryIdIn(List<Long> serviceEntryIds);
 
     void deleteByDefaultMaintenanceItemId(Long defaultMaintenanceItemId);

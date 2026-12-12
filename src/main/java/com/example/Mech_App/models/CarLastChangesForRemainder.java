@@ -19,7 +19,10 @@ public class CarLastChangesForRemainder {
 
     List<ItemToCheck> itemsToCheck;
 
+    /** Service entry with the highest odometer (non-cancelled), may be null. */
     ServiceEntry lastServiceEntry;
+    /** Current mileage of the car, null when no service entry has an odometer. */
+    Long currentOdometer;
 
     @Data
     @AllArgsConstructor
@@ -28,5 +31,7 @@ public class CarLastChangesForRemainder {
     public static class ItemToCheck{
         CarMaintenanceEntry carMaintenanceEntry;
         DefaultMaintenanceItem defaultMaintenanceItem;
+        /** Service entry in which this item was last changed. */
+        ServiceEntry serviceEntry;
     }
 }

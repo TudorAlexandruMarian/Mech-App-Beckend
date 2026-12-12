@@ -7,6 +7,9 @@ import org.springframework.data.domain.Pageable;
 public interface ReminderService {
     void createReminders();
 
+    /** Re-evaluates a single car; returns the number of reminders created. Never throws. */
+    int createRemindersForCar(Long carId);
+
     Page<Remainder> findAllRemindersByClientId(Long clientId, Pageable pageable);
 
     Page<Remainder> findAllRemindersForAdmin(Pageable pageable);

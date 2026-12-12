@@ -19,5 +19,13 @@ public interface CarRepository extends JpaRepository<Car, Long>, JpaSpecificatio
 
     List<Car> findByClientId(Long clientId);
 
+    boolean existsByLicenseNoIgnoreCase(String licenseNo);
+
+    boolean existsByLicenseNoIgnoreCaseAndIdNot(String licenseNo, Long id);
+
+    boolean existsByVinIgnoreCase(String vin);
+
+    boolean existsByVinIgnoreCaseAndIdNot(String vin, Long id);
+
 
 }

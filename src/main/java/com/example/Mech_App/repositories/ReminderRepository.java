@@ -1,5 +1,6 @@
 package com.example.Mech_App.repositories;
 
+import java.util.List;
 import com.example.Mech_App.bo.Remainder;
 import com.example.Mech_App.configs.CustomResponseStatusException;
 import org.springframework.data.domain.Page;
@@ -25,4 +26,10 @@ public interface ReminderRepository extends JpaRepository<Remainder, Long> {
     void deleteByCarId(Long carId);
 
     void deleteByCarMaintenanceEntry(Long carMaintenanceEntryId);
+
+    void deleteByCarMaintenanceEntryIn(List<Long> carMaintenanceEntryIds);
+
+    void deleteByClientId(Long clientId);
+
+    boolean existsByCarMaintenanceEntry(Long carMaintenanceEntryId);
 }
