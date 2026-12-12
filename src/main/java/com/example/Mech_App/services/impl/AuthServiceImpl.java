@@ -39,7 +39,8 @@ public class AuthServiceImpl implements AuthService {
         if (code == null || code.isBlank()) return code;
         String t = code.trim();
         int dash = t.indexOf('-');
-        return dash >= 0 ? t.substring(0, dash).trim() : t;
+        String phone = dash >= 0 ? t.substring(0, dash) : t;
+        return phone.replaceAll("\\s+", ""); // same canonical form as ClientServiceImpl.normalizePhone
     }
 
     private static String identifierFromCode(String code) {
@@ -91,7 +92,8 @@ public class AuthServiceImpl implements AuthService {
         Client client = clientRepository.findByPhoneNumber(normalizeClientPhone)
                 .orElseThrow(() -> new CustomResponseStatusException(HttpStatus.UNAUTHORIZED, "No account found for this phone number."));
 
-        if(!client.getIdentifier().equals(identifier)){
+        if (identifier == null || client.getIdentifier() == null
+                || !client.getIdentifier().equalsIgnoreCase(identifier)) {
            throw  new CustomResponseStatusException(HttpStatus.UNAUTHORIZED, "No account identifier found for this phone number.");
         }
         User user = userRepository.findByClientId(client.getId())

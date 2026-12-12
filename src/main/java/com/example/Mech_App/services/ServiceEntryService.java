@@ -21,6 +21,9 @@ public interface ServiceEntryService {
 
     Page<ServiceEntry> getAllServiceEntries(ServiceEntryFilters filters, Pageable pageable);
 
+    /** Entries whose car is in {@code carIds}; optionally narrowed to one carId. */
+    Page<ServiceEntry> getServiceEntriesForCars(List<Long> carIds, Long carId, Pageable pageable);
+
     ServiceEntry getLastEntryByCar(Long carId);
 
     List<ServiceEntry> getByIds(List<Long> ids);

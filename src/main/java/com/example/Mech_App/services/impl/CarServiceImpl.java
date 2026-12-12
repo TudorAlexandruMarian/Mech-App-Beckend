@@ -4,6 +4,9 @@ import com.example.Mech_App.bo.Car;
 import com.example.Mech_App.models.CarFilters;
 import com.example.Mech_App.repositories.CarMaintenanceEntryRepository;
 import com.example.Mech_App.repositories.CarRepository;
+import com.example.Mech_App.repositories.ClientRepository;
+import com.example.Mech_App.configs.CustomResponseStatusException;
+import org.springframework.http.HttpStatus;
 import com.example.Mech_App.repositories.ReminderRepository;
 import com.example.Mech_App.repositories.ServiceEntryRepository;
 import com.example.Mech_App.services.CarService;
@@ -15,19 +18,24 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Locale;
 
 @Service
 @RequiredArgsConstructor
 public class CarServiceImpl implements CarService {
 
     private final CarRepository carRepository;
+    private final ClientRepository clientRepository;
     private final ServiceEntryRepository serviceEntryRepository;
     private final CarMaintenanceEntryRepository carMaintenanceEntryRepository;
     private final ReminderRepository reminderRepository;
+    private final CascadeDeleteService cascadeDeleteService;
 
     @Override
+    @Transactional
     public void createCar(Car car) {
         car.setId(null);
+        normalizeAndValidate(car, null);
         carRepository.save(car);
     }
 
@@ -40,6 +48,7 @@ public class CarServiceImpl implements CarService {
     @Transactional
     public void editCar(Long id, Car newCarData) {
         Car existingCar = carRepository.findByIdRequired(id);
+        normalizeAndValidate(newCarData, id);
 
         existingCar.setClientId(newCarData.getClientId());
         existingCar.setMark(newCarData.getMark());
@@ -58,26 +67,8 @@ public class CarServiceImpl implements CarService {
     @Override
     @Transactional
     public void deleteCar(Long id) {
-        // Ensure car exists
         carRepository.findByIdRequired(id);
-
-        // 1) Load all service entries for this car
-        var serviceEntries = serviceEntryRepository.findByCarId(id);
-        var serviceEntryIds = serviceEntries.stream()
-                .map(se -> se.getId())
-                .toList();
-
-        // 2) Delete all car maintenance entries linked to this car or to its service entries
-        if (!serviceEntryIds.isEmpty()) {
-            carMaintenanceEntryRepository.deleteByServiceEntryIdIn(serviceEntryIds);
-        }
-        carMaintenanceEntryRepository.deleteByCarId(id);
-
-        // 3) Delete all reminders linked directly to this car
-        reminderRepository.deleteByCarId(id);
-
-        // 4) Finally delete the car itself
-        carRepository.deleteById(id);
+        cascadeDeleteService.deleteCar(id);
     }
 
     @Override
@@ -105,4 +96,45 @@ public class CarServiceImpl implements CarService {
     }
 
 
+
+    /** "b 123  abc" -> "B 123 ABC". Blank -> null. */
+    static String normalizeLicenseNo(String licenseNo) {
+        if (licenseNo == null || licenseNo.isBlank()) return null;
+        return licenseNo.trim().replaceAll("\\s+", " ").toUpperCase(Locale.ROOT);
+    }
+
+    /** VINs never contain spaces: " wvw zzz1jz... " -> "WVWZZZ1JZ...". Blank -> null. */
+    static String normalizeVin(String vin) {
+        if (vin == null || vin.isBlank()) return null;
+        return vin.replaceAll("\\s+", "").toUpperCase(Locale.ROOT);
+    }
+
+    /** Upper-cases plate/VIN and enforces: owner exists, plate required and unique, VIN unique (case-insensitive). */
+    private void normalizeAndValidate(Car car, Long selfId) {
+        car.setLicenseNo(normalizeLicenseNo(car.getLicenseNo()));
+        car.setVin(normalizeVin(car.getVin()));
+
+        if (car.getClientId() == null || !clientRepository.existsById(car.getClientId())) {
+            throw new CustomResponseStatusException(HttpStatus.BAD_REQUEST, "Clientul selectat nu există.");
+        }
+        if (car.getLicenseNo() == null) {
+            throw new CustomResponseStatusException(HttpStatus.BAD_REQUEST, "Numărul de înmatriculare este obligatoriu.");
+        }
+        boolean plateTaken = selfId == null
+                ? carRepository.existsByLicenseNoIgnoreCase(car.getLicenseNo())
+                : carRepository.existsByLicenseNoIgnoreCaseAndIdNot(car.getLicenseNo(), selfId);
+        if (plateTaken) {
+            throw new CustomResponseStatusException(HttpStatus.CONFLICT,
+                    "Există deja o mașină cu numărul de înmatriculare " + car.getLicenseNo() + ".");
+        }
+        if (car.getVin() != null) {
+            boolean vinTaken = selfId == null
+                    ? carRepository.existsByVinIgnoreCase(car.getVin())
+                    : carRepository.existsByVinIgnoreCaseAndIdNot(car.getVin(), selfId);
+            if (vinTaken) {
+                throw new CustomResponseStatusException(HttpStatus.CONFLICT,
+                        "Există deja o mașină cu VIN-ul " + car.getVin() + ".");
+            }
+        }
+    }
 }

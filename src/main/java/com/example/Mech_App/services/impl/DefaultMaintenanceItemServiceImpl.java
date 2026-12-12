@@ -1,5 +1,7 @@
 package com.example.Mech_App.services.impl;
 
+import com.example.Mech_App.configs.CustomResponseStatusException;
+import org.springframework.http.HttpStatus;
 import com.example.Mech_App.services.DefaultMaintenanceItemService;
 
 import com.example.Mech_App.bo.DefaultMaintenanceItem;
@@ -22,10 +24,12 @@ public class DefaultMaintenanceItemServiceImpl implements DefaultMaintenanceItem
 
     private final DefaultMaintenanceItemRepository repository;
     private final CarMaintenanceEntryRepository carMaintenanceEntryRepository;
+    private final CascadeDeleteService cascadeDeleteService;
 
     @Override
     public void create(DefaultMaintenanceItem item) {
         item.setId(null);
+        validateRanges(item);
         repository.save(item);
     }
 
@@ -44,7 +48,7 @@ public class DefaultMaintenanceItemServiceImpl implements DefaultMaintenanceItem
     public void edit(Long id, DefaultMaintenanceItem newData) {
 
         DefaultMaintenanceItem existing = repository.findByIdRequired(id);
-
+        validateRanges(newData);
         existing.setName(newData.getName());
         existing.setMinLifeTime(newData.getMinLifeTime());
         existing.setMaxLifeTime(newData.getMaxLifeTime());
@@ -56,12 +60,8 @@ public class DefaultMaintenanceItemServiceImpl implements DefaultMaintenanceItem
     @Transactional
     public void delete(Long id) {
         repository.findByIdRequired(id);
-
-        // Delete all car maintenance entries that use this default maintenance item,
-        // and implicitly any reminders linked to those entries via DB constraints or other cascade rules.
-        carMaintenanceEntryRepository.deleteByDefaultMaintenanceItemId(id);
-
-        // Finally delete the default maintenance item itself
+        // maintenance entries using this item + their reminders
+        cascadeDeleteService.deleteDefaultMaintenanceItem(id);
         repository.deleteById(id);
     }
 
@@ -87,4 +87,17 @@ public class DefaultMaintenanceItemServiceImpl implements DefaultMaintenanceItem
     }
 
 
+
+    /** min must not exceed max, and at least one limit (days or km) must exist, otherwise no reminder can ever fire. */
+    private static void validateRanges(DefaultMaintenanceItem item) {
+        if (item.getMinLifeTime() != null && item.getMaxLifeTime() != null && item.getMinLifeTime() > item.getMaxLifeTime()) {
+            throw new CustomResponseStatusException(HttpStatus.BAD_REQUEST, "Durata minimă (zile) nu poate fi mai mare decât durata maximă.");
+        }
+        if (item.getMinLifeKm() != null && item.getMaxLifeKm() != null && item.getMinLifeKm() > item.getMaxLifeKm()) {
+            throw new CustomResponseStatusException(HttpStatus.BAD_REQUEST, "Kilometrajul minim nu poate fi mai mare decât cel maxim.");
+        }
+        if (item.getMaxLifeTime() == null && item.getMaxLifeKm() == null) {
+            throw new CustomResponseStatusException(HttpStatus.BAD_REQUEST, "Completează cel puțin durata maximă în zile sau în kilometri.");
+        }
+    }
 }
