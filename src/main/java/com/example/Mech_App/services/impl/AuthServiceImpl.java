@@ -22,6 +22,10 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class AuthServiceImpl implements AuthService {
 
+    /** One message per role for every failure, so the response never reveals which accounts/phones exist. */
+    private static final String ADMIN_LOGIN_FAILED = "Email sau parolă greșită.";
+    private static final String CLIENT_LOGIN_FAILED = "Telefon sau identificator greșit.";
+
     private final UserRepository userRepository;
     private final ClientRepository clientRepository;
     private final ServiceFactory serviceFactory;
@@ -70,12 +74,12 @@ public class AuthServiceImpl implements AuthService {
             throw new CustomResponseStatusException(HttpStatus.BAD_REQUEST, "Password is required for admin login.");
         }
         User user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new CustomResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid email or password."));
+                .orElseThrow(() -> new CustomResponseStatusException(HttpStatus.UNAUTHORIZED, ADMIN_LOGIN_FAILED));
         if (user.getRole() != UserRole.ADMIN) {
-            throw new CustomResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid email or password.");
+            throw new CustomResponseStatusException(HttpStatus.UNAUTHORIZED, ADMIN_LOGIN_FAILED);
         }
         if (user.getPasswordHash() == null || !passwordEncoder.matches(password, user.getPasswordHash())) {
-            throw new CustomResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid email or password.");
+            throw new CustomResponseStatusException(HttpStatus.UNAUTHORIZED, ADMIN_LOGIN_FAILED);
         }
         return buildAuthResponse(user, null);
     }
@@ -90,14 +94,14 @@ public class AuthServiceImpl implements AuthService {
         // New rules: client sends plain phone only. User.phoneNumber stores "phone-identifier", so we must not look up User by phone.
         // Lookup: Client by phone -> User by clientId.
         Client client = clientRepository.findByPhoneNumber(normalizeClientPhone)
-                .orElseThrow(() -> new CustomResponseStatusException(HttpStatus.UNAUTHORIZED, "No account found for this phone number."));
+                .orElseThrow(() -> new CustomResponseStatusException(HttpStatus.UNAUTHORIZED, CLIENT_LOGIN_FAILED));
 
         if (identifier == null || client.getIdentifier() == null
                 || !client.getIdentifier().equalsIgnoreCase(identifier)) {
-           throw  new CustomResponseStatusException(HttpStatus.UNAUTHORIZED, "No account identifier found for this phone number.");
+           throw  new CustomResponseStatusException(HttpStatus.UNAUTHORIZED, CLIENT_LOGIN_FAILED);
         }
         User user = userRepository.findByClientId(client.getId())
-                .orElseThrow(() -> new CustomResponseStatusException(HttpStatus.UNAUTHORIZED, "No account found for this phone number."));
+                .orElseThrow(() -> new CustomResponseStatusException(HttpStatus.UNAUTHORIZED, CLIENT_LOGIN_FAILED));
         return buildAuthResponse(user, client);
     }
 

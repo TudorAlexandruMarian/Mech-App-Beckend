@@ -7,7 +7,7 @@ import org.springframework.stereotype.Component;
 @ConfigurationProperties(prefix = "jwt")
 public class JwtProperties {
 
-    private String secret = "mech-app-secret-key-change-in-production-min-256-bits";
+    private String secret;
     private long accessValidityMs = 900_000;   // 15 min
     private long refreshValidityMs = 604_800_000;  // 7 days
 

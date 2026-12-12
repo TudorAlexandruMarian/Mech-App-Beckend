@@ -1,0 +1,28 @@
+# Caddy gets and renews the HTTPS certificate for SITE_ADDRESS automatically (Let's Encrypt).
+
+{$SITE_ADDRESS} {
+	encode zstd gzip
+
+	# API: /api/car/all -> backend:8080/car/all
+	handle_path /api/* {
+		reverse_proxy backend:8080
+	}
+
+	# Frontend (static files served by nginx in the frontend container)
+	handle {
+		reverse_proxy frontend:80
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		-Server
+	}
+
+	request_body {
+		max_size 20MB
+	}
+}

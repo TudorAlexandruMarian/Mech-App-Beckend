@@ -31,3 +31,6 @@ build/
 /dms
 ### VS Code ###
 .vscode/
+
+### Deploy secrets ###
+deploy/.env

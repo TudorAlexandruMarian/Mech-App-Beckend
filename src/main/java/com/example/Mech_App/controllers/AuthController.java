@@ -2,6 +2,10 @@ package com.example.Mech_App.controllers;
 
 import com.example.Mech_App.bo.User;
 import com.example.Mech_App.configs.CustomResponseStatusException;
+import com.example.Mech_App.configs.LoginRateLimiter;
+import jakarta.servlet.http.HttpServletRequest;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import com.example.Mech_App.enums.UserRole;
 import com.example.Mech_App.models.AdminCreateRequest;
 import com.example.Mech_App.models.AuthResponse;
@@ -24,13 +28,37 @@ public class AuthController {
     private final AuthService authService;
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
+    private final LoginRateLimiter rateLimiter;
 
-    @Value("${api-key}")
+    @Value("${api-key:}")
     private String configuredApiKey;
 
     @PostMapping("/login")
-    public ResponseEntity<AuthResponse> login(@RequestBody LoginRequest request) {
-        return ResponseEntity.ok(authService.login(request));
+    public ResponseEntity<AuthResponse> login(@RequestBody LoginRequest request, HttpServletRequest http) {
+        String account = rateLimitAccount(request);
+        String ip = http.getRemoteAddr();
+        rateLimiter.checkAllowed(account, ip);
+        try {
+            AuthResponse response = authService.login(request);
+            rateLimiter.recordSuccess(account);
+            return ResponseEntity.ok(response);
+        } catch (CustomResponseStatusException e) {
+            if (e.getStatus() == HttpStatus.UNAUTHORIZED) {
+                rateLimiter.recordFailure(account, ip);
+            }
+            throw e;
+        }
+    }
+
+    /** Admin: the email. Client: the phone part of "phone-identifier", so guessing identifiers for one phone is limited. */
+    private static String rateLimitAccount(LoginRequest request) {
+        if ("ADMIN".equalsIgnoreCase(request.getRole())) {
+            return request.getEmail() == null || request.getEmail().isBlank() ? null : "admin:" + request.getEmail();
+        }
+        String phone = request.getPhone();
+        if (phone == null || phone.isBlank()) return null;
+        int dash = phone.indexOf('-');
+        return "client:" + (dash >= 0 ? phone.substring(0, dash) : phone);
     }
 
     @PostMapping("/refresh")
@@ -41,9 +69,19 @@ public class AuthController {
     @PostMapping("/admin")
     public ResponseEntity<String> createAdminUser(
             @RequestHeader(name = "X-API-KEY", required = true) String apiKey,
-            @RequestBody AdminCreateRequest request
+            @RequestBody AdminCreateRequest request,
+            HttpServletRequest http
     ) {
-        if (apiKey == null || !apiKey.equals(configuredApiKey)) {
+        if (configuredApiKey == null || configuredApiKey.isBlank()) {
+            // ADMIN_API_KEY not configured: the endpoint does not exist
+            throw new CustomResponseStatusException(HttpStatus.NOT_FOUND, "Not found.");
+        }
+        String ip = http.getRemoteAddr();
+        rateLimiter.checkAllowed(null, ip);
+        boolean keyMatches = apiKey != null && MessageDigest.isEqual(
+                apiKey.getBytes(StandardCharsets.UTF_8), configuredApiKey.getBytes(StandardCharsets.UTF_8));
+        if (!keyMatches) {
+            rateLimiter.recordFailure(null, ip);
             throw new CustomResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid API key.");
         }
 
@@ -53,8 +91,8 @@ public class AuthController {
         if (email == null || email.isBlank()) {
             throw new CustomResponseStatusException(HttpStatus.BAD_REQUEST, "Email is required.");
         }
-        if (password == null || password.isBlank()) {
-            throw new CustomResponseStatusException(HttpStatus.BAD_REQUEST, "Password is required.");
+        if (password == null || password.length() < 12) {
+            throw new CustomResponseStatusException(HttpStatus.BAD_REQUEST, "Password must have at least 12 characters.");
         }
 
         if (userRepository.existsByEmail(email)) {

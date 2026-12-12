@@ -1,5 +1,6 @@
 package com.example.Mech_App.configs;
 import org.springframework.dao.DataIntegrityViolationException;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
@@ -13,11 +14,12 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import java.io.IOException;
 import java.time.Instant;
 
+@Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
     @ExceptionHandler(CustomResponseStatusException.class)
     public ResponseEntity<ApiCustomResponse> handleException(CustomResponseStatusException ex) {
-        ex.printStackTrace();
+        log.debug("Request rejected: {} {}", ex.getStatus(), ex.getCustomMessage());
 
 
         ApiCustomResponse errorResponse = new ApiCustomResponse(
@@ -31,13 +33,13 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(IOException.class)
     public ResponseEntity<ApiCustomResponse> handleIOException(IOException ex) {
-        ex.printStackTrace();
+        log.error("I/O error", ex);
         ApiCustomResponse errorResponse = new ApiCustomResponse(
                 Instant.now(),
-                400,
-                HttpStatus.valueOf(400).getReasonPhrase(),
-                ex.getMessage());
-        return new ResponseEntity<>(errorResponse, HttpStatus.BAD_REQUEST);
+                500,
+                HttpStatus.INTERNAL_SERVER_ERROR.getReasonPhrase(),
+                "A apărut o eroare la citirea sau scrierea fișierului.");
+        return new ResponseEntity<>(errorResponse, HttpStatus.INTERNAL_SERVER_ERROR);
     }
 
     @ExceptionHandler(AccessDeniedException.class)
@@ -71,6 +73,18 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiCustomResponse> handleIntegrity(DataIntegrityViolationException ex) {
         return new ResponseEntity<>(new ApiCustomResponse(Instant.now(), 409,
                 HttpStatus.CONFLICT.getReasonPhrase(), "Datele intră în conflict cu o înregistrare existentă (valoare duplicată)."), HttpStatus.CONFLICT);
+    }
+
+    /** Anything unexpected: log it, never send internals (stack traces, SQL, paths) to the client. */
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<ApiCustomResponse> handleUnexpected(Exception ex) throws Exception {
+        if (ex instanceof org.springframework.web.ErrorResponse
+                || ex instanceof org.springframework.beans.TypeMismatchException) {
+            throw ex; // 400/404/405/415/... keep Spring's own status
+        }
+        log.error("Unexpected error", ex);
+        return new ResponseEntity<>(new ApiCustomResponse(Instant.now(), 500,
+                HttpStatus.INTERNAL_SERVER_ERROR.getReasonPhrase(), "A apărut o eroare neașteptată."), HttpStatus.INTERNAL_SERVER_ERROR);
     }
 
 }
